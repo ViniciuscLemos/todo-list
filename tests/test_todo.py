@@ -338,7 +338,7 @@ class TestCli(unittest.TestCase):
         self.assertIn("Old bill  (late, was due 2020-01-01)", text)
         self.assertIn("Later  (due ", text)
         self.assertEqual(text.count("late"), 2)  # the done one isn't late
-        self.assertEqual(self.run_cli("stats")[1], "1/3 done, 2 pending (2 medium), 1 late\n")
+        self.assertEqual(self.run_cli("stats")[1], "1/3 done, 2 pending (2 medium), 1 late\n1 done in the last 7 days\n")
 
     def test_list_late(self):
         self.run_cli("add", "Old bill", "-d", "2020-01-01")
