@@ -35,7 +35,7 @@ python todo.py done 1 3       # done, reopen and rm take more than one number
 python todo.py done bread     # or a piece of the name, when only one task has it
 python todo.py edit 1 -n "Study SQL and Python" -p m
 python todo.py find sql
-python todo.py stats
+python todo.py stats          # also says how many you finished in the last 7 days
 python todo.py list --json   # raw tasks, for scripts
 python todo.py list --md     # markdown checklist, to paste somewhere (--pending works here too)
 python todo.py move 3 1      # task 3 goes to the top

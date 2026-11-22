@@ -125,6 +125,14 @@ class TestStorage(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
+    def test_done_lately_counts_the_last_seven_days(self):
+        from datetime import datetime
+        now = datetime(2026, 11, 22, 10, 0)
+        tasks = [{"done": True, "done_at": "2026-11-22 09:00"}, {"done": True, "done_at": "2026-11-16 23:59"},
+                 {"done": True, "done_at": "2026-11-15 12:00"}, {"done": False, "done_at": None},
+                 {"done": True, "done_at": None}]
+        self.assertEqual(todo.done_lately(tasks, now=now), 2)
+
     def test_save_and_load(self):
         tasks = []
         todo.create_task(tasks, "Read", "high")
@@ -404,7 +412,7 @@ class TestCli(unittest.TestCase):
         self.run_cli("add", "A")
         self.run_cli("add", "B")
         self.run_cli("done", "1")
-        self.assertEqual(self.run_cli("stats"), (0, "1/2 done, 1 pending (1 medium)\n"))
+        self.assertEqual(self.run_cli("stats"), (0, "1/2 done, 1 pending (1 medium)\n1 done in the last 7 days\n"))
 
     def test_find(self):
         self.run_cli("add", "Buy bread")

@@ -223,6 +223,14 @@ def show_due_soon(tasks, indent=""):
                 print(f"{indent}  {i}. {task['name']}{when}")
 
 
+def done_lately(tasks, days=7, now=None):
+    """How many were finished in the last `days` days, counting today."""
+    now = now or datetime.now()
+    since = (now - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    # done_at is "YYYY-MM-DD HH:MM", so the first 10 characters are the day
+    return sum(1 for t in tasks if t["done"] and t["done_at"] and t["done_at"][:10] >= since)
+
+
 def summary(tasks):
     done = sum(1 for t in tasks if t["done"])
     late = sum(1 for t in tasks if is_late(t))
@@ -494,6 +502,9 @@ def cli(argv, path=None):
             detail = f" ({', '.join(parts)})" if parts else ""
             late = f", {s['late']} late" if s["late"] else ""
             print(f"{s['done']}/{s['total']} done, {s['pending']} pending{detail}{late}")
+            week = done_lately(tasks)
+            if week:
+                print(f"{week} done in the last 7 days")
             return 0
         if args.command == "add":
             name = " ".join(args.name).strip()
