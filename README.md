@@ -52,7 +52,7 @@ When something goes wrong (a task number that doesn't exist, for example) the co
 
 ![The task list in the terminal](docs/screenshot.png)
 
-Tasks with a due date show it next to the name, and once the day passes they show up as late (also counted in `stats`). Done tasks never count as late.
+Tasks with a due date show it next to the name (as today, tomorrow or the weekday when it's this week), and once the day passes they show up as late (also counted in `stats`). Done tasks never count as late.
 
 The dot is the priority (red is high, yellow medium, green low). When picking the priority you can type `medium`, `Medium` or just the initial (`h`, `m`, `l`).
 

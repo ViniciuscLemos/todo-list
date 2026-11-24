@@ -231,6 +231,20 @@ def done_lately(tasks, days=7, now=None):
     return sum(1 for t in tasks if t["done"] and t["done_at"] and t["done_at"][:10] >= since)
 
 
+def due_label(due, today=None):
+    """"today", "tomorrow", the weekday for this week, or the date: a date alone made
+    you work out what day 2026-11-26 is."""
+    today = today or date.today()
+    days = (datetime.strptime(due, DUE_FORMAT).date() - today).days
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "tomorrow"
+    if 1 < days < 7:
+        return f"{WEEKDAYS[(today.weekday() + days) % 7]} ({due})"
+    return due
+
+
 def summary(tasks):
     done = sum(1 for t in tasks if t["done"])
     late = sum(1 for t in tasks if is_late(t))
@@ -270,7 +284,7 @@ def list_tasks(tasks, pending_only=False, priority=None, by_priority=False, done
         icon = PRIORITY_ICONS.get(task["priority"], "")
         due = ""
         if task["due"] and not task["done"]:
-            due = f"  (late, was due {task['due']})" if is_late(task) else f"  (due {task['due']})"
+            due = f"  (late, was due {task['due']})" if is_late(task) else f"  (due {due_label(task['due'])})"
         print(f"  {i}. {status} {icon} {task['name']}{due}")
         if task["done_at"]:
             print(f"        done on {task['done_at']}")

@@ -133,6 +133,14 @@ class TestStorage(unittest.TestCase):
                  {"done": True, "done_at": None}]
         self.assertEqual(todo.done_lately(tasks, now=now), 2)
 
+    def test_due_label_says_the_day(self):
+        from datetime import date
+        wednesday = date(2026, 11, 25)
+        self.assertEqual(todo.due_label("2026-11-25", wednesday), "today")
+        self.assertEqual(todo.due_label("2026-11-26", wednesday), "tomorrow")
+        self.assertEqual(todo.due_label("2026-11-28", wednesday), "saturday (2026-11-28)")
+        self.assertEqual(todo.due_label("2026-12-10", wednesday), "2026-12-10")
+
     def test_save_and_load(self):
         tasks = []
         todo.create_task(tasks, "Read", "high")
