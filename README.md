@@ -16,7 +16,7 @@ python todo.py
 
 You don't need to install anything besides Python 3.
 
-In the menu, option 10 shows what's late and what's due today. When asking for a due date it takes the same answers as `-d` (`friday`, `+3`...), keeps the current one if you just press Enter and asks again if it can't read what you typed.
+In the menu, option 10 shows what's late and what's due today. When asking for a due date it takes the same answers as `-d` (`friday`, `+3`...), also takes `+2w` for two weeks or `next week` for the coming Monday, keeps the current one if you just press Enter and asks again if it can't read what you typed.
 
 There are also direct commands, for when you don't want to open the menu:
 

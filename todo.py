@@ -64,8 +64,9 @@ WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 
 
 def parse_due(text):
-    """YYYY-MM-DD, today, tomorrow, a weekday (fri, friday) or +N (days from now).
-    "none" gives "", which edit uses to clear it."""
+    """YYYY-MM-DD, today, tomorrow, a weekday (fri, friday), +N (days from now), +Nw
+    (weeks from now) or "next week" (the coming Monday). "none" gives "", which edit
+    uses to clear it."""
     clean = text.strip().lower()
     if clean in ("none", "-"):
         return ""
@@ -74,6 +75,8 @@ def parse_due(text):
         return today.strftime(DUE_FORMAT)
     if clean == "tomorrow":
         return (today + timedelta(days=1)).strftime(DUE_FORMAT)
+    if clean == "next week":
+        return (today + timedelta(days=7 - today.weekday())).strftime(DUE_FORMAT)
     # "fri" or "friday" is the next one; saying it on a friday means a week from today,
     # since "today" already exists for today
     day = next((i for i, name in enumerate(WEEKDAYS) if len(clean) >= 3 and name.startswith(clean)), None)
@@ -81,11 +84,14 @@ def parse_due(text):
         ahead = (day - today.weekday()) % 7 or 7
         return (today + timedelta(days=ahead)).strftime(DUE_FORMAT)
     try:
+        if clean.startswith("+") and clean.endswith("w"):
+            return (today + timedelta(weeks=int(clean[1:-1]))).strftime(DUE_FORMAT)
         if clean.startswith("+"):
             return (today + timedelta(days=int(clean[1:]))).strftime(DUE_FORMAT)
         return datetime.strptime(clean, DUE_FORMAT).strftime(DUE_FORMAT)
     except ValueError:
-        raise ValueError("Due date must be YYYY-MM-DD, today, tomorrow, a weekday or +N days.") from None
+        raise ValueError("Due date must be YYYY-MM-DD, today, tomorrow, a weekday, next week, "
+                         "+N days or +Nw weeks.") from None
 
 
 def due_arg(text):
@@ -453,7 +459,7 @@ def cli(argv, path=None):
     add.add_argument("name", nargs="+", help="task name (quotes are optional)")
     add.add_argument("-p", "--priority", default="medium", type=normalize_priority,
                      help="low, medium or high (or l/m/h)")
-    add.add_argument("-d", "--due", type=due_arg, help="YYYY-MM-DD, today, tomorrow, a weekday or +N days")
+    add.add_argument("-d", "--due", type=due_arg, help="YYYY-MM-DD, today, tomorrow, a weekday, next week, +N days or +Nw weeks")
 
     finish = commands.add_parser("done", help="mark as done (numbers, or a piece of the name)")
     finish.add_argument("numbers", nargs="+")

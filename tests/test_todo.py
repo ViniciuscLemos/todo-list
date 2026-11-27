@@ -59,9 +59,18 @@ class TestRules(unittest.TestCase):
         self.assertEqual(todo.parse_due(" Today "), today.isoformat())
         self.assertEqual(todo.parse_due("+7"), (today + todo.timedelta(days=7)).isoformat())
         self.assertEqual(todo.parse_due("none"), "")
-        for wrong in ("2026-02-30", "03/02/2026", "+x", "fr"):
+        for wrong in ("2026-02-30", "03/02/2026", "+x", "fr", "+w", "+2x"):
             with self.assertRaises(ValueError):
                 todo.parse_due(wrong)
+
+    def test_due_in_weeks(self):
+        today = todo.date.today()
+        self.assertEqual(todo.parse_due("+2w"), (today + todo.timedelta(days=14)).isoformat())
+        self.assertEqual(todo.parse_due("+2W"), todo.parse_due("+14"))
+        # next week is the coming Monday, even when today is Sunday or Monday
+        monday = todo.date.fromisoformat(todo.parse_due("Next week"))
+        self.assertEqual(monday.weekday(), 0)
+        self.assertTrue(1 <= (monday - today).days <= 7)
 
     def test_due_on_a_weekday(self):
         today = todo.date.today()
@@ -335,7 +344,7 @@ class TestCli(unittest.TestCase):
         self.run_cli("edit", "1", "-d", "none")
         self.assertIsNone(todo.load_tasks(self.path)[0]["due"])
         with self.assertRaises(SystemExit):
-            self.run_cli("edit", "1", "-d", "next week")
+            self.run_cli("edit", "1", "-d", "someday")
 
     def test_late_tasks_in_list_and_stats(self):
         self.run_cli("add", "Old bill", "-d", "2020-01-01")
