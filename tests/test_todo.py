@@ -418,6 +418,16 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self.run_cli("rm", "1", "3"), (0, "Removed: A\nRemoved: C\n"))
         self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["B", "D"])
 
+    def test_rm_by_name(self):
+        for name in ("Buy bread", "Call the bank", "Pay rent"):
+            self.run_cli("add", name)
+        self.assertEqual(self.run_cli("rm", "bank", "3"), (0, "Removed: Call the bank\nRemoved: Pay rent\n"))
+        self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["Buy bread"])
+        # a name nobody has removes nothing, not even the number next to it
+        code, _ = self.run_cli("rm", "1", "dentist")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(todo.load_tasks(self.path)), 1)
+
     def test_reopen_several(self):
         for name in ("A", "B"):
             self.run_cli("add", name)

@@ -467,8 +467,8 @@ def cli(argv, path=None):
     back = commands.add_parser("reopen", help="mark as pending again (numbers, or a piece of the name)")
     back.add_argument("numbers", nargs="+")
 
-    delete = commands.add_parser("rm", help="remove (one or more numbers)")
-    delete.add_argument("numbers", type=int, nargs="+", help="the task numbers shown by list")
+    delete = commands.add_parser("rm", help="remove (numbers, or a piece of the name)")
+    delete.add_argument("numbers", nargs="+", help="the task numbers shown by list, or a piece of the name")
 
     commands.add_parser("clear", help="remove the done tasks")
 
@@ -551,10 +551,12 @@ def cli(argv, path=None):
             task = edit(tasks, args.number, args.name, args.priority, args.due)
             message = f"Updated: {task['name']}"
         elif args.command == "rm":
-            for n in args.numbers:
+            # every name is turned into its number before anything goes away
+            numbers = [pick(tasks, n) for n in args.numbers]
+            for n in numbers:
                 get_task(tasks, n)
             # from the biggest number down, so removing one doesn't shift the others
-            removed = [remove(tasks, n)["name"] for n in sorted(set(args.numbers), reverse=True)]
+            removed = [remove(tasks, n)["name"] for n in sorted(set(numbers), reverse=True)]
             message = "\n".join(f"Removed: {name}" for name in reversed(removed))
         else:
             count = clear_done(tasks)
