@@ -24,6 +24,7 @@ There are also direct commands, for when you don't want to open the menu:
 python todo.py add Study SQL for the exam -p high
 python todo.py add Pay the rent -d 2026-11-05   # or -d today, tomorrow, friday, +3
 python todo.py edit 2 -d none                   # removes the due date
+python todo.py later 2                          # one more day; -b 3 for three (a late one counts from today)
 python todo.py list --pending
 python todo.py list --done
 python todo.py list -p high   # only one priority

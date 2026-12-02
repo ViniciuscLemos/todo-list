@@ -162,6 +162,22 @@ def edit(tasks, number, name=None, priority=None, due=None):
     return task
 
 
+def postpone(tasks, number, days=1, today=None):
+    """Pushes the due date `days` ahead. A late task counts from today, not from the day it
+    was due: pushing something two weeks late by one day would leave it late anyway."""
+    task = get_task(tasks, number)
+    if task["done"]:
+        raise ValueError("Task is already done.")
+    if days < 1:
+        raise ValueError("Push it at least 1 day.")
+    today = today or date.today()
+    start = today
+    if task.get("due"):
+        start = max(today, datetime.strptime(task["due"], DUE_FORMAT).date())
+    task["due"] = (start + timedelta(days=days)).strftime(DUE_FORMAT)
+    return task
+
+
 def move(tasks, number, to):
     """Puts the task at position `to`, the others slide to make room."""
     task = get_task(tasks, number)
@@ -478,6 +494,10 @@ def cli(argv, path=None):
     change.add_argument("-p", "--priority", type=normalize_priority)
     change.add_argument("-d", "--due", type=due_arg, help="new due date, or none to remove it")
 
+    push = commands.add_parser("later", help="push the due date ahead (numbers, or a piece of the name)")
+    push.add_argument("numbers", nargs="+")
+    push.add_argument("-b", "--by", type=int, default=1, metavar="DAYS", help="how many days (default: 1)")
+
     search = commands.add_parser("find", help="search tasks by name")
     search.add_argument("text", nargs="+")
 
@@ -543,6 +563,9 @@ def cli(argv, path=None):
         elif args.command == "reopen":
             names = [reopen(tasks, pick(tasks, n))["name"] for n in args.numbers]
             message = "\n".join(f"Pending again: {name}" for name in names)
+        elif args.command == "later":
+            pushed = [postpone(tasks, pick(tasks, n), args.by) for n in args.numbers]
+            message = "\n".join(f"Now due {due_label(t['due'])}: {t['name']}" for t in pushed)
         elif args.command == "move":
             message = f"Moved to {args.to}: {move(tasks, args.number, args.to)['name']}"
         elif args.command == "edit":

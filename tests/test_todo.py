@@ -357,6 +357,24 @@ class TestCli(unittest.TestCase):
         self.assertEqual(text.count("late"), 2)  # the done one isn't late
         self.assertEqual(self.run_cli("stats")[1], "1/3 done, 2 pending (2 medium), 1 late\n1 done in the last 7 days\n")
 
+    def test_later_pushes_the_due_date(self):
+        today = todo.date.today()
+        ahead = (today + todo.timedelta(days=10)).strftime(todo.DUE_FORMAT)
+        self.run_cli("add", "Old bill", "-d", "2020-01-01")
+        self.run_cli("add", "Report", "-d", ahead)
+        self.run_cli("add", "No date")
+        code, text = self.run_cli("later", "bill", "2", "3", "-b", "2")
+        self.assertEqual(code, 0)
+        self.assertIn("Old bill", text)
+        dues = [t["due"] for t in todo.load_tasks(self.path)]
+        # the late one counts from today, the others from their own date (or today)
+        self.assertEqual(dues, [(today + todo.timedelta(days=2)).strftime(todo.DUE_FORMAT),
+                                (today + todo.timedelta(days=12)).strftime(todo.DUE_FORMAT),
+                                (today + todo.timedelta(days=2)).strftime(todo.DUE_FORMAT)])
+        self.run_cli("done", "1")
+        self.assertEqual(self.run_cli("later", "1")[0], 1)
+        self.assertEqual(self.run_cli("later", "2", "-b", "0")[0], 1)
+
     def test_list_late(self):
         self.run_cli("add", "Old bill", "-d", "2020-01-01")
         self.run_cli("add", "Later", "-d", "+30")
