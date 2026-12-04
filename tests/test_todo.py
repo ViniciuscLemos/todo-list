@@ -375,6 +375,30 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self.run_cli("later", "1")[0], 1)
         self.assertEqual(self.run_cli("later", "2", "-b", "0")[0], 1)
 
+    def test_a_repeating_task_comes_back_when_done(self):
+        self.run_cli("add", "Pay rent", "-d", "2027-01-31", "--every", "month")
+        code, text = self.run_cli("done", "rent")
+        self.assertEqual(code, 0)
+        self.assertIn("next one due", text)
+        tasks = todo.load_tasks(self.path)
+        self.assertEqual([(t["done"], t["due"]) for t in tasks], [(True, "2027-01-31"), (False, "2027-02-28")])
+        # back on the 31st after the short month
+        self.run_cli("done", "2")
+        self.assertEqual(todo.load_tasks(self.path)[2]["due"], "2027-03-31")
+        self.assertIn("↻ every month", self.run_cli("list", "--pending")[1])
+        # it can stop repeating
+        self.run_cli("edit", "3", "--every", "none")
+        self.run_cli("done", "3")
+        self.assertEqual(len(todo.load_tasks(self.path)), 3)
+        with self.assertRaises(SystemExit):
+            self.run_cli("add", "x", "--every", "year")
+
+    def test_next_due(self):
+        self.assertEqual(todo.next_due("2026-12-31", "day"), "2027-01-01")
+        self.assertEqual(todo.next_due("2026-12-30", "week"), "2027-01-06")
+        self.assertEqual(todo.next_due("2026-12-15", "month"), "2027-01-15")
+        self.assertEqual(todo.next_due("2028-01-31", "month"), "2028-02-29")
+
     def test_list_late(self):
         self.run_cli("add", "Old bill", "-d", "2020-01-01")
         self.run_cli("add", "Later", "-d", "+30")

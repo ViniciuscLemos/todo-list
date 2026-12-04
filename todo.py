@@ -1,4 +1,5 @@
 import argparse
+import calendar
 import json
 import os
 import sys
@@ -24,6 +25,7 @@ def _normalize(task):
     task.setdefault("created_at", None)
     task.setdefault("done_at", None)
     task.setdefault("due", None)
+    task.setdefault("every", None)
     return task
 
 
@@ -102,7 +104,32 @@ def due_arg(text):
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
-def create_task(tasks, name, priority="medium", due=None):
+EVERY = ("day", "week", "month")
+
+
+def next_due(due, every, day_of_month=None):
+    """The due date after this one. A monthly task keeps its day: one due on the 31st is due
+    on the 30th in a short month and back on the 31st after it, instead of sliding to the 28th."""
+    current = datetime.strptime(due, DUE_FORMAT).date()
+    if every == "day":
+        return (current + timedelta(days=1)).strftime(DUE_FORMAT)
+    if every == "week":
+        return (current + timedelta(weeks=1)).strftime(DUE_FORMAT)
+    year, month = current.year + current.month // 12, current.month % 12 + 1
+    day = min(day_of_month or current.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day).strftime(DUE_FORMAT)
+
+
+def every_arg(text):
+    clean = text.strip().lower()
+    if clean == "none":
+        return ""
+    if clean not in EVERY:
+        raise argparse.ArgumentTypeError("use day, week or month (or none to stop repeating)")
+    return clean
+
+
+def create_task(tasks, name, priority="medium", due=None, every=None):
     name = name.strip()
     if not name:
         raise ValueError("Name can't be empty.")
@@ -115,9 +142,19 @@ def create_task(tasks, name, priority="medium", due=None):
         "created_at": _now(),
         "done_at": None,
         "due": due or None,
+        "every": None,
     }
+    if every:
+        _repeat(task, every)
     tasks.append(task)
     return task
+
+
+def _repeat(task, every):
+    # a repeating task needs a date to count from; without one it starts today
+    task["due"] = task["due"] or date.today().strftime(DUE_FORMAT)
+    task["every"] = every
+    task["day_of_month"] = int(task["due"][8:10])
 
 
 def get_task(tasks, number):
@@ -133,6 +170,13 @@ def complete(tasks, number):
         raise ValueError("Task is already done.")
     task["done"] = True
     task["done_at"] = _now()
+    if task.get("every") and task.get("due"):
+        # the next one goes on the list as a new task, so this one keeps its done date
+        follow = create_task(tasks, task["name"], task["priority"],
+                             next_due(task["due"], task["every"], task.get("day_of_month")))
+        follow["every"] = task["every"]
+        follow["day_of_month"] = task.get("day_of_month")
+        task["followed_by"] = follow["due"]
     return task
 
 
@@ -145,8 +189,8 @@ def reopen(tasks, number):
     return task
 
 
-def edit(tasks, number, name=None, priority=None, due=None):
-    """None leaves the field as it is; due="" removes the due date."""
+def edit(tasks, number, name=None, priority=None, due=None, every=None):
+    """None leaves the field as it is; due="" removes the due date, every="" stops repeating."""
     task = get_task(tasks, number)
     if name is not None:
         name = name.strip()
@@ -159,6 +203,13 @@ def edit(tasks, number, name=None, priority=None, due=None):
         task["priority"] = priority
     if due is not None:
         task["due"] = due or None
+        if task["due"] and task.get("every"):
+            task["day_of_month"] = int(task["due"][8:10])
+    if every is not None:
+        if every:
+            _repeat(task, every)
+        else:
+            task["every"] = None
     return task
 
 
@@ -307,7 +358,8 @@ def list_tasks(tasks, pending_only=False, priority=None, by_priority=False, done
         due = ""
         if task["due"] and not task["done"]:
             due = f"  (late, was due {task['due']})" if is_late(task) else f"  (due {due_label(task['due'])})"
-        print(f"  {i}. {status} {icon} {task['name']}{due}")
+        repeats = f"  ↻ every {task['every']}" if task.get("every") and not task["done"] else ""
+        print(f"  {i}. {status} {icon} {task['name']}{due}{repeats}")
         if task["done_at"]:
             print(f"        done on {task['done_at']}")
     s = summary(tasks)
@@ -476,6 +528,7 @@ def cli(argv, path=None):
     add.add_argument("-p", "--priority", default="medium", type=normalize_priority,
                      help="low, medium or high (or l/m/h)")
     add.add_argument("-d", "--due", type=due_arg, help="YYYY-MM-DD, today, tomorrow, a weekday, next week, +N days or +Nw weeks")
+    add.add_argument("-e", "--every", type=every_arg, help="day, week or month: when it's done, the next one is added")
 
     finish = commands.add_parser("done", help="mark as done (numbers, or a piece of the name)")
     finish.add_argument("numbers", nargs="+")
@@ -493,6 +546,7 @@ def cli(argv, path=None):
     change.add_argument("-n", "--name")
     change.add_argument("-p", "--priority", type=normalize_priority)
     change.add_argument("-d", "--due", type=due_arg, help="new due date, or none to remove it")
+    change.add_argument("-e", "--every", type=every_arg, help="day, week, month, or none to stop repeating")
 
     push = commands.add_parser("later", help="push the due date ahead (numbers, or a piece of the name)")
     push.add_argument("numbers", nargs="+")
@@ -552,14 +606,16 @@ def cli(argv, path=None):
             # usually the same task typed again
             twin = next((i for i, t in enumerate(tasks, 1)
                          if not t["done"] and t["name"].casefold() == name.casefold()), None)
-            task = create_task(tasks, name, args.priority, args.due)
+            task = create_task(tasks, name, args.priority, args.due, args.every or None)
             message = f"Added: {task['name']}"
             if twin:
                 message += f"\n(it was already on the list as {twin}, still pending)"
         elif args.command == "done":
             # if one number is wrong nothing gets saved, so it's all or nothing
-            names = [complete(tasks, pick(tasks, n))["name"] for n in args.numbers]
-            message = "\n".join(f"Done: {name}" for name in names)
+            # numbers are read first: a repeating task adds its next one at the end of the list
+            done = [complete(tasks, n) for n in [pick(tasks, n) for n in args.numbers]]
+            message = "\n".join(f"Done: {t['name']}" + (f" (next one due {due_label(t['followed_by'])})" if t.get("followed_by") else "")
+                                for t in done)
         elif args.command == "reopen":
             names = [reopen(tasks, pick(tasks, n))["name"] for n in args.numbers]
             message = "\n".join(f"Pending again: {name}" for name in names)
@@ -569,9 +625,9 @@ def cli(argv, path=None):
         elif args.command == "move":
             message = f"Moved to {args.to}: {move(tasks, args.number, args.to)['name']}"
         elif args.command == "edit":
-            if args.name is None and args.priority is None and args.due is None:
-                raise ValueError("Nothing to change, use --name, --priority or --due.")
-            task = edit(tasks, args.number, args.name, args.priority, args.due)
+            if args.name is None and args.priority is None and args.due is None and args.every is None:
+                raise ValueError("Nothing to change, use --name, --priority, --due or --every.")
+            task = edit(tasks, args.number, args.name, args.priority, args.due, args.every)
             message = f"Updated: {task['name']}"
         elif args.command == "rm":
             # every name is turned into its number before anything goes away
