@@ -32,6 +32,9 @@ python todo.py list -p high   # only one priority
 python todo.py list --sort    # high first, numbers don't change
 python todo.py list --by-due  # closest due date first
 python todo.py list --late    # only what's past its due date
+python todo.py add Fix the login #work
+python todo.py list --tag work   # only the tasks with #work in the name (also with --md and --json)
+python todo.py tags           # every #tag, with how many are pending and done
 python todo.py today          # what's late and what's due today, to run in the morning
 python todo.py done 1 3       # done, reopen and rm take more than one number
 python todo.py done bread     # or a piece of the name, when only one task has it (rm too)

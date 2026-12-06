@@ -399,6 +399,26 @@ class TestCli(unittest.TestCase):
         self.assertEqual(todo.next_due("2026-12-15", "month"), "2027-01-15")
         self.assertEqual(todo.next_due("2028-01-31", "month"), "2028-02-29")
 
+    def test_tags(self):
+        self.run_cli("add", "Fix the login #work", "-p", "h")
+        self.run_cli("add", "Call the bank #home #Work")
+        self.run_cli("add", "Buy bread #home")
+        self.run_cli("add", "Learn C#")
+        self.run_cli("done", "bread")
+        code, text = self.run_cli("list", "--tag", "#WORK")
+        self.assertEqual(code, 0)
+        self.assertIn("Fix the login", text)
+        self.assertIn("Call the bank", text)
+        self.assertNotIn("bread", text)
+        code, text = self.run_cli("list", "-t", "home", "--md", "--pending")
+        self.assertEqual(text.strip(), "- [ ] Call the bank #home #Work")
+        # "C#" isn't a tag, and the ones with the most pending come first
+        self.assertEqual(todo.tag_counts(todo.load_tasks(self.path)), [("work", 2, 0), ("home", 1, 1)])
+        code, text = self.run_cli("tags")
+        self.assertIn("#work            2 pending, 0 done", text)
+        os.remove(self.path)
+        self.assertIn("No tags yet", self.run_cli("tags")[1])
+
     def test_list_late(self):
         self.run_cli("add", "Old bill", "-d", "2020-01-01")
         self.run_cli("add", "Later", "-d", "+30")

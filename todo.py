@@ -1,6 +1,7 @@
 import argparse
 import calendar
 import json
+import re
 import os
 import sys
 from datetime import date, datetime, timedelta
@@ -325,18 +326,35 @@ def summary(tasks):
 
 
 
-def filtered(tasks, pending_only=False, done_only=False, priority=None, late_only=False):
+def tags_of(name):
+    """The #words in a task name, without the # and in lower case: "Fix login #Work" has work."""
+    return {tag.lower() for tag in re.findall(r"(?<![\w#])#([\w-]+)", name)}
+
+
+def tag_counts(tasks):
+    """[(tag, pending, done)], the tags with the most pending first."""
+    counts = {}
+    for task in tasks:
+        for tag in tags_of(task["name"]):
+            pending, done = counts.get(tag, (0, 0))
+            counts[tag] = (pending, done + 1) if task["done"] else (pending + 1, done)
+    return sorted(((tag, p, d) for tag, (p, d) in counts.items()), key=lambda c: (-c[1], c[0]))
+
+
+def filtered(tasks, pending_only=False, done_only=False, priority=None, late_only=False, tag=None):
     """Returns (number, task) for the tasks that pass the filters, numbers starting at 1."""
+    tag = tag.lstrip("#").lower() if tag else None
     return [(i, t) for i, t in enumerate(tasks, 1)
             if not (pending_only and t["done"])
             and not (done_only and not t["done"])
             and not (late_only and not is_late(t))
-            and (priority is None or t["priority"] == priority)]
+            and (priority is None or t["priority"] == priority)
+            and (tag is None or tag in tags_of(t["name"]))]
 
 
 def list_tasks(tasks, pending_only=False, priority=None, by_priority=False, done_only=False,
-               late_only=False, by_due=False):
-    visible = filtered(tasks, pending_only, done_only, priority, late_only)
+               late_only=False, by_due=False, tag=None):
+    visible = filtered(tasks, pending_only, done_only, priority, late_only, tag)
     if by_priority:
         # high first; the numbers stay the same so done/rm still work with them
         visible.sort(key=lambda item: -PRIORITIES.index(item[1]["priority"]))
@@ -518,6 +536,7 @@ def cli(argv, path=None):
     which.add_argument("--late", action="store_true", help="only the ones past their due date")
     show.add_argument("-p", "--priority", type=normalize_priority, choices=PRIORITIES,
                       help="only this priority")
+    show.add_argument("-t", "--tag", help="only the tasks with this #tag in the name")
     show.add_argument("-s", "--sort", action="store_true", help="high priority first")
     show.add_argument("--by-due", action="store_true", help="closest due date first")
     show.add_argument("--json", action="store_true", help="print the raw tasks, to use in scripts")
@@ -556,6 +575,7 @@ def cli(argv, path=None):
     search.add_argument("text", nargs="+")
 
     commands.add_parser("stats", help="how many are done and pending")
+    commands.add_parser("tags", help="the #tags used in the names, with how many tasks each")
     commands.add_parser("today", help="what's late and what's due today")
 
     reorder = commands.add_parser("move", help="change a task's position in the list")
@@ -567,7 +587,7 @@ def cli(argv, path=None):
 
     try:
         if args.command == "list" and (args.md or args.json):
-            chosen = [t for _, t in filtered(tasks, args.pending, args.done, args.priority, args.late)]
+            chosen = [t for _, t in filtered(tasks, args.pending, args.done, args.priority, args.late, args.tag)]
             if args.json:
                 print(json.dumps(chosen, ensure_ascii=False, indent=2))
             else:
@@ -577,7 +597,14 @@ def cli(argv, path=None):
         if args.command == "list":
             list_tasks(tasks, pending_only=args.pending, priority=args.priority,
                        by_priority=args.sort, done_only=args.done, late_only=args.late,
-                       by_due=args.by_due)
+                       by_due=args.by_due, tag=args.tag)
+            return 0
+        if args.command == "tags":
+            counts = tag_counts(tasks)
+            for tag, pending, done in counts:
+                print(f"#{tag:<15} {pending} pending, {done} done")
+            if not counts:
+                print("No tags yet. Put a #word in a task name, like: add Fix the login #work")
             return 0
         if args.command == "find":
             found = find(tasks, " ".join(args.text))
