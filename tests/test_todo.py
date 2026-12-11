@@ -142,6 +142,19 @@ class TestStorage(unittest.TestCase):
                  {"done": True, "done_at": None}]
         self.assertEqual(todo.done_lately(tasks, now=now), 2)
 
+    def test_streak_counts_days_in_a_row(self):
+        from datetime import date
+        today = date(2026, 12, 11)
+        done = lambda day: {"done": True, "done_at": f"{day} 10:00"}  # noqa: E731
+        tasks = [done("2026-12-11"), done("2026-12-10"), done("2026-12-10"), done("2026-12-09"),
+                 done("2026-12-07"), {"done": False, "done_at": None}]
+        self.assertEqual(todo.streak(tasks, today), 3)
+        # nothing done yet today: it still counts up to yesterday
+        self.assertEqual(todo.streak(tasks[1:], today), 2)
+        # a gap of a whole day ends it
+        self.assertEqual(todo.streak([done("2026-12-09")], today), 0)
+        self.assertEqual(todo.streak([], today), 0)
+
     def test_due_label_says_the_day(self):
         from datetime import date
         wednesday = date(2026, 11, 25)

@@ -305,6 +305,19 @@ def done_lately(tasks, days=7, now=None):
     return sum(1 for t in tasks if t["done"] and t["done_at"] and t["done_at"][:10] >= since)
 
 
+def streak(tasks, today=None):
+    """Days in a row with at least one task done, up to today. A day that only started
+    doesn't break it yet: with nothing done today, it counts up to yesterday."""
+    today = today or date.today()
+    days = {t["done_at"][:10] for t in tasks if t["done"] and t["done_at"]}
+    day = today if today.strftime("%Y-%m-%d") in days else today - timedelta(days=1)
+    count = 0
+    while day.strftime("%Y-%m-%d") in days:
+        count += 1
+        day -= timedelta(days=1)
+    return count
+
+
 def due_label(due, today=None):
     """"today", "tomorrow", the weekday for this week, or the date: a date alone made
     you work out what day 2026-11-26 is."""
@@ -626,6 +639,10 @@ def cli(argv, path=None):
             week = done_lately(tasks)
             if week:
                 print(f"{week} done in the last 7 days")
+            run = streak(tasks)
+            # one day isn't a streak yet
+            if run > 1:
+                print(f"{run} days in a row with something done")
             return 0
         if args.command == "add":
             name = " ".join(args.name).strip()
