@@ -297,6 +297,34 @@ def show_due_soon(tasks, indent=""):
                 print(f"{indent}  {i}. {task['name']}{when}")
 
 
+def week_ahead(tasks, today=None, days=7):
+    """Pending tasks due from today to `days` days ahead, as (date, [(number, task)])
+    for each day that has something. Late ones stay out, today shows them already."""
+    today = today or date.today()
+    last = (today + timedelta(days=days - 1)).strftime(DUE_FORMAT)
+    first = today.strftime(DUE_FORMAT)
+    by_day = {}
+    for i, task in enumerate(tasks, 1):
+        if not task["done"] and task["due"] and first <= task["due"] <= last:
+            by_day.setdefault(task["due"], []).append((i, task))
+    return sorted(by_day.items())
+
+
+def show_week(tasks, today=None):
+    today = today or date.today()
+    ahead = week_ahead(tasks, today)
+    if not ahead:
+        print("Nothing due in the next 7 days.")
+    for due, group in ahead:
+        print(f"{due_label(due, today)}:")
+        for i, task in group:
+            print(f"  {i}. {PRIORITY_ICONS[task['priority']]} {task['name']}")
+    late = sum(1 for t in tasks if is_late(t, today.strftime(DUE_FORMAT)))
+    if late:
+        # they don't fit in any day of the week, but shouldn't be forgotten either
+        print(f"(and {late} late, see: todo.py today)")
+
+
 def done_lately(tasks, days=7, now=None):
     """How many were finished in the last `days` days, counting today."""
     now = now or datetime.now()
@@ -590,6 +618,7 @@ def cli(argv, path=None):
     commands.add_parser("stats", help="how many are done and pending")
     commands.add_parser("tags", help="the #tags used in the names, with how many tasks each")
     commands.add_parser("today", help="what's late and what's due today")
+    commands.add_parser("week", help="what's due in the next 7 days, day by day")
 
     reorder = commands.add_parser("move", help="change a task's position in the list")
     reorder.add_argument("number", type=int)
@@ -628,6 +657,9 @@ def cli(argv, path=None):
             return 0
         if args.command == "today":
             show_due_soon(tasks)
+            return 0
+        if args.command == "week":
+            show_week(tasks)
             return 0
         if args.command == "stats":
             s = summary(tasks)

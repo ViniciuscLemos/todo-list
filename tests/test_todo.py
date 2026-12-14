@@ -453,6 +453,35 @@ class TestCli(unittest.TestCase):
         code, text = self.run_cli("today")
         self.assertEqual(text, "Late:\n  1. Old bill (was due 2020-01-01)\nDue today:\n  2. Gym\n")
 
+    def test_week_groups_the_next_seven_days(self):
+        tasks = []
+        todo.create_task(tasks, "Rent", "high", "2026-12-18")
+        todo.create_task(tasks, "Gym", "low", "2026-12-14")
+        todo.create_task(tasks, "Dentist", "medium", "2026-12-18")
+        todo.create_task(tasks, "Too far", "medium", "2026-12-21")
+        todo.create_task(tasks, "Old bill", "medium", "2026-12-01")
+        todo.create_task(tasks, "Already done", "medium", "2026-12-15")
+        tasks[-1]["done"] = True
+        ahead = todo.week_ahead(tasks, todo.date(2026, 12, 14))
+        self.assertEqual([(due, [i for i, _ in group]) for due, group in ahead],
+                         [("2026-12-14", [2]), ("2026-12-18", [1, 3])])
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            todo.show_week(tasks, todo.date(2026, 12, 14))
+        self.assertEqual(output.getvalue(),
+                         "today:\n  2. 🟢 Gym\n"
+                         "friday (2026-12-18):\n  1. 🔴 Rent\n  3. 🟡 Dentist\n"
+                         "(and 1 late, see: todo.py today)\n")
+
+    def test_week_with_nothing_due(self):
+        self.run_cli("add", "No date")
+        self.run_cli("add", "Far away", "-d", "+30")
+        self.assertEqual(self.run_cli("week"), (0, "Nothing due in the next 7 days.\n"))
+        self.run_cli("add", "Soon", "-d", "tomorrow")
+        code, text = self.run_cli("week")
+        self.assertEqual((code, text), (0, "tomorrow:\n  3. 🟡 Soon\n"))
+
     def test_list_by_due_date(self):
         self.run_cli("add", "No date")
         self.run_cli("add", "Later", "-d", "2030-05-01")
