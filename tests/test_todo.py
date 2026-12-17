@@ -287,7 +287,7 @@ class TestCli(unittest.TestCase):
         self.run_cli("add", "A")
         self.run_cli("add", "B")
         self.run_cli("done", "2")
-        self.assertEqual(self.run_cli("clear"), (0, "1 done task(s) removed.\n"))
+        self.assertEqual(self.run_cli("clear"), (0, "1 done task(s) removed. (undo brings them back)\n"))
         self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["A"])
 
     def test_list_by_priority(self):
@@ -519,17 +519,68 @@ class TestCli(unittest.TestCase):
     def test_rm_several(self):
         for name in ("A", "B", "C", "D"):
             self.run_cli("add", name)
-        self.assertEqual(self.run_cli("rm", "1", "3"), (0, "Removed: A\nRemoved: C\n"))
+        self.assertEqual(self.run_cli("rm", "1", "3"), (0, "Removed: A\nRemoved: C\n(undo brings them back)\n"))
         self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["B", "D"])
 
     def test_rm_by_name(self):
         for name in ("Buy bread", "Call the bank", "Pay rent"):
             self.run_cli("add", name)
-        self.assertEqual(self.run_cli("rm", "bank", "3"), (0, "Removed: Call the bank\nRemoved: Pay rent\n"))
+        self.assertEqual(self.run_cli("rm", "bank", "3"), (0, "Removed: Call the bank\nRemoved: Pay rent\n(undo brings them back)\n"))
         self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["Buy bread"])
         # a name nobody has removes nothing, not even the number next to it
         code, _ = self.run_cli("rm", "1", "dentist")
         self.assertEqual(code, 1)
+        self.assertEqual(len(todo.load_tasks(self.path)), 1)
+
+    def test_undo_puts_removed_tasks_back_where_they_were(self):
+        for name in ("A", "B", "C", "D"):
+            self.run_cli("add", name)
+        self.run_cli("done", "B")
+        self.run_cli("rm", "1", "4")
+        self.assertEqual(self.run_cli("undo"), (0, "Back: A\nBack: D\n"))
+        tasks = todo.load_tasks(self.path)
+        self.assertEqual([t["name"] for t in tasks], ["A", "B", "C", "D"])
+        self.assertTrue(tasks[1]["done"])
+        # only once: the second undo has nothing left
+        code, text = self.run_cli("undo")
+        self.assertEqual(code, 1)
+        self.assertIn("Nothing to undo", text)
+
+    def test_undo_after_clear_and_only_the_last_removal(self):
+        for name in ("A", "B", "C"):
+            self.run_cli("add", name)
+        self.run_cli("done", "1", "3")
+        self.run_cli("rm", "2")
+        self.run_cli("clear")
+        self.assertEqual(self.run_cli("undo"), (0, "Back: A\nBack: C\n"))
+        self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["A", "C"])
+
+    def test_undo_after_adding_more_tasks(self):
+        for name in ("A", "B", "C"):
+            self.run_cli("add", name)
+        self.run_cli("rm", "3")
+        self.run_cli("done", "1")
+        self.run_cli("clear")
+        self.run_cli("add", "E")
+        # the clear is what gets undone (not the rm before it); A goes back to the top, E stays
+        self.run_cli("undo")
+        self.assertEqual([t["name"] for t in todo.load_tasks(self.path)], ["A", "B", "E"])
+
+    def test_failed_rm_keeps_the_previous_undo(self):
+        for name in ("A", "B"):
+            self.run_cli("add", name)
+        self.run_cli("rm", "1")
+        self.assertEqual(self.run_cli("rm", "9")[0], 1)
+        self.assertEqual(self.run_cli("undo"), (0, "Back: A\n"))
+
+    def test_broken_undo_file(self):
+        self.run_cli("add", "A")
+        with open(self.path + ".removed", "w", encoding="utf-8") as f:
+            f.write("{not json")
+        code, text = self.run_cli("undo")
+        self.assertEqual(code, 1)
+        self.assertIn("couldn't be read", text)
+        self.assertFalse(os.path.exists(self.path + ".removed"))
         self.assertEqual(len(todo.load_tasks(self.path)), 1)
 
     def test_reopen_several(self):

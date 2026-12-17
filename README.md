@@ -47,6 +47,7 @@ python todo.py list --md     # markdown checklist, to paste somewhere (--pending
 python todo.py move 3 1      # task 3 goes to the top
 python todo.py rm 2
 python todo.py clear          # removes the done ones
+python todo.py undo           # brings back what the last rm or clear took out, in the same place
 python todo.py --help
 ```
 

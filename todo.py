@@ -250,6 +250,37 @@ def clear_done(tasks):
     return before - len(tasks)
 
 
+def keep_removed(gone, path=None):
+    """Saves what rm or clear just took out, with the positions they had, so undo can put it back.
+    Only the last removal is kept."""
+    with open((path or FILE) + ".removed", "w", encoding="utf-8") as f:
+        json.dump([[n, t] for n, t in gone], f, ensure_ascii=False, indent=2)
+
+
+def undo_removal(tasks, path=None):
+    """Puts back what the last rm or clear removed, each one in the position it had
+    (or at the end, when the list got shorter since). Returns the tasks restored."""
+    saved = (path or FILE) + ".removed"
+    if not os.path.exists(saved):
+        raise ValueError("Nothing to undo, no task was removed since the last undo.")
+    try:
+        with open(saved, encoding="utf-8") as f:
+            gone = [(int(n), _normalize(t)) for n, t in json.load(f)]
+    except (ValueError, TypeError, OSError):
+        os.remove(saved)
+        raise ValueError("The removed tasks file couldn't be read, nothing to undo.")
+    # in the order they were, so each one lands where it was before the ones after it
+    for n, task in sorted(gone, key=lambda item: item[0]):
+        tasks.insert(min(n, len(tasks) + 1) - 1, task)
+    return [t for _, t in gone]
+
+
+def forget_removed(path=None):
+    saved = (path or FILE) + ".removed"
+    if os.path.exists(saved):
+        os.remove(saved)
+
+
 def find(tasks, text):
     """Returns (number, task) for the tasks whose name has the text, ignoring case."""
     text = text.strip().lower()
@@ -527,13 +558,18 @@ def run_option(option, tasks):
                 print("  ✏️  Task updated!\n")
     elif option == "7":
         list_tasks(tasks)
-        removed = run(remove, tasks, read_number("  Number of the task to remove: "))
+        number = read_number("  Number of the task to remove: ")
+        removed = run(remove, tasks, number)
         if removed:
             save_tasks(tasks)
+            keep_removed([(number, removed)])
             print(f"  🗑️  '{removed['name']}' removed!\n")
     elif option == "8":
+        gone = [(i, t) for i, t in enumerate(tasks, 1) if t["done"]]
         count = clear_done(tasks)
         save_tasks(tasks)
+        if gone:
+            keep_removed(gone)
         print(f"  🧹 {count} done task(s) removed.\n")
     elif option == "9":
         found = run(find, tasks, input("  Search for: "))
@@ -600,6 +636,7 @@ def cli(argv, path=None):
     delete.add_argument("numbers", nargs="+", help="the task numbers shown by list, or a piece of the name")
 
     commands.add_parser("clear", help="remove the done tasks")
+    commands.add_parser("undo", help="bring back what the last rm or clear removed")
 
     change = commands.add_parser("edit", help="rename a task or change its priority or due date")
     change.add_argument("number", type=int)
@@ -626,6 +663,7 @@ def cli(argv, path=None):
 
     args = parser.parse_args(argv)
     tasks = load_tasks(path)
+    gone = None
 
     try:
         if args.command == "list" and (args.md or args.json):
@@ -711,19 +749,30 @@ def cli(argv, path=None):
             for n in numbers:
                 get_task(tasks, n)
             # from the biggest number down, so removing one doesn't shift the others
+            gone = [(n, tasks[n - 1]) for n in sorted(set(numbers))]
             removed = [remove(tasks, n)["name"] for n in sorted(set(numbers), reverse=True)]
             message = "\n".join(f"Removed: {name}" for name in reversed(removed))
+            message += "\n(undo brings it back)" if len(removed) == 1 else "\n(undo brings them back)"
+        elif args.command == "undo":
+            back = undo_removal(tasks, path)
+            message = "\n".join(f"Back: {t['name']}" for t in back)
         else:
+            gone = [(i, t) for i, t in enumerate(tasks, 1) if t["done"]]
             count = clear_done(tasks)
             if not count:
                 print("Nothing to clear, no task is done.")
                 return 0
-            message = f"{count} done task(s) removed."
+            message = f"{count} done task(s) removed. (undo brings them back)"
     except (ValueError, IndexError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
     save_tasks(tasks, path)
+    # only after the list is saved, so a failed save doesn't leave an undo for nothing
+    if gone:
+        keep_removed(gone, path)
+    elif args.command == "undo":
+        forget_removed(path)
     print(message)
     return 0
 
