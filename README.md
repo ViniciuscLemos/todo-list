@@ -37,6 +37,7 @@ python todo.py list --tag work   # only the tasks with #work in the name (also w
 python todo.py tags           # every #tag, with how many are pending and done
 python todo.py today          # what's late and what's due today, to run in the morning
 python todo.py week           # the next 7 days, day by day, to plan on Sunday night
+python todo.py next           # the one task to do now and why (late, due today, then high priority); --tag work too
 python todo.py done 1 3       # done, reopen and rm take more than one number
 python todo.py done bread     # or a piece of the name, when only one task has it (rm too)
 python todo.py edit 1 -n "Study SQL and Python" -p m

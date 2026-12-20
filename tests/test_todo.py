@@ -474,6 +474,40 @@ class TestCli(unittest.TestCase):
                          "friday (2026-12-18):\n  1. 🔴 Rent\n  3. 🟡 Dentist\n"
                          "(and 1 late, see: todo.py today)\n")
 
+    def test_next_picks_late_then_today_then_priority(self):
+        tasks = []
+        todo.create_task(tasks, "Read a book", "low")
+        todo.create_task(tasks, "Fix the login #work", "high")
+        todo.create_task(tasks, "Gym", "low", "2026-12-20")
+        todo.create_task(tasks, "Old bill", "low", "2026-12-10")
+        todo.create_task(tasks, "Older bill", "low", "2026-12-01")
+        tasks[4]["done"] = True
+        self.assertEqual(todo.next_up(tasks, "2026-12-20")[::2], (4, "late, was due 2026-12-10"))
+        tasks[3]["done"] = True
+        self.assertEqual(todo.next_up(tasks, "2026-12-20")[::2], (3, "due today"))
+        tasks[2]["done"] = True
+        self.assertEqual(todo.next_up(tasks, "2026-12-20")[::2], (2, "high priority"))
+        self.assertEqual(todo.next_up(tasks, "2026-12-20", tag="#work")[0], 2)
+        tasks[1]["done"] = True
+        self.assertEqual(todo.next_up(tasks, "2026-12-20")[::2], (1, "first in the list"))
+        tasks[0]["done"] = True
+        self.assertIsNone(todo.next_up(tasks, "2026-12-20"))
+
+    def test_next_prefers_the_closest_date_on_the_same_priority(self):
+        tasks = []
+        todo.create_task(tasks, "No date", "medium")
+        todo.create_task(tasks, "Later", "medium", "2026-12-30")
+        todo.create_task(tasks, "Sooner", "medium", "2026-12-22")
+        self.assertEqual(todo.next_up(tasks, "2026-12-20")[::2], (3, "due tuesday (2026-12-22)"))
+
+    def test_next_command(self):
+        self.assertEqual(self.run_cli("next"), (0, "Nothing pending. Nice.\n"))
+        self.run_cli("add", "Study", "-p", "h")
+        self.run_cli("add", "Groceries #home")
+        self.assertEqual(self.run_cli("next"), (0, "1. 🔴 Study  (high priority)\n"))
+        self.assertEqual(self.run_cli("next", "--tag", "home"), (0, "2. 🟡 Groceries #home  (first in the list)\n"))
+        self.assertEqual(self.run_cli("next", "--tag", "gym"), (0, "Nothing pending with #gym.\n"))
+
     def test_week_with_nothing_due(self):
         self.run_cli("add", "No date")
         self.run_cli("add", "Far away", "-d", "+30")

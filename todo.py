@@ -356,6 +356,35 @@ def show_week(tasks, today=None):
         print(f"(and {late} late, see: todo.py today)")
 
 
+def next_up(tasks, today=None, tag=None):
+    """The one pending task to do now, as (number, task, why), or None.
+    Late first (the oldest due date wins), then due today, then the highest
+    priority, and between those the closest due date and then the list order."""
+    today = today or date.today().strftime(DUE_FORMAT)
+    pending = filtered(tasks, pending_only=True, tag=tag)
+    if not pending:
+        return None
+
+    def rank(item):
+        i, task = item
+        due = task["due"]
+        urgency = 0 if is_late(task, today) else 1 if due == today else 2
+        return (urgency, -PRIORITIES.index(task["priority"]), due is None, due or "", i)
+
+    i, task = min(pending, key=rank)
+    if is_late(task, today):
+        why = f"late, was due {task['due']}"
+    elif task["due"] == today:
+        why = "due today"
+    elif task["priority"] == "high":
+        why = "high priority"
+    elif task["due"]:
+        why = f"due {due_label(task['due'], datetime.strptime(today, DUE_FORMAT).date())}"
+    else:
+        why = "first in the list"
+    return i, task, why
+
+
 def done_lately(tasks, days=7, now=None):
     """How many were finished in the last `days` days, counting today."""
     now = now or datetime.now()
@@ -656,6 +685,8 @@ def cli(argv, path=None):
     commands.add_parser("tags", help="the #tags used in the names, with how many tasks each")
     commands.add_parser("today", help="what's late and what's due today")
     commands.add_parser("week", help="what's due in the next 7 days, day by day")
+    upcoming = commands.add_parser("next", help="the one task to do now, and why")
+    upcoming.add_argument("--tag", help="only among the tasks with this #tag")
 
     reorder = commands.add_parser("move", help="change a task's position in the list")
     reorder.add_argument("number", type=int)
@@ -698,6 +729,14 @@ def cli(argv, path=None):
             return 0
         if args.command == "week":
             show_week(tasks)
+            return 0
+        if args.command == "next":
+            chosen = next_up(tasks, tag=args.tag)
+            if chosen is None:
+                print("Nothing pending" + (f" with #{args.tag.lstrip('#')}." if args.tag else ". Nice."))
+                return 0
+            i, task, why = chosen
+            print(f"{i}. {PRIORITY_ICONS[task['priority']]} {task['name']}  ({why})")
             return 0
         if args.command == "stats":
             s = summary(tasks)
