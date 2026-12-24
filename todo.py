@@ -406,6 +406,39 @@ def streak(tasks, today=None):
     return count
 
 
+def done_by_day(tasks, days=7, today=None, tag=None):
+    """What was finished in the last `days` days, counting today, as (label, [(number, task)])
+    with the most recent day first and the tasks in the order they were finished."""
+    if not 1 <= days <= 3650:
+        raise ValueError("Days must be from 1 to 3650.")
+    today = today or date.today()
+    since = (today - timedelta(days=days - 1)).strftime(DUE_FORMAT)
+    by_day = {}
+    for i, task in filtered(tasks, done_only=True, tag=tag):
+        # tasks finished in the first version have no date
+        if task["done_at"] and task["done_at"][:10] >= since:
+            by_day.setdefault(task["done_at"][:10], []).append((i, task))
+
+    labels = {today.strftime(DUE_FORMAT): "today",
+              (today - timedelta(days=1)).strftime(DUE_FORMAT): "yesterday"}
+    for back in range(2, 7):
+        day = today - timedelta(days=back)
+        labels[day.strftime(DUE_FORMAT)] = f"{WEEKDAYS[day.weekday()]} ({day.strftime(DUE_FORMAT)})"
+    return [(labels.get(day, day), sorted(group, key=lambda item: item[1]["done_at"]))
+            for day, group in sorted(by_day.items(), reverse=True)]
+
+
+def show_log(tasks, days=7, today=None, tag=None):
+    log = done_by_day(tasks, days, today, tag)
+    if not log:
+        span = "today" if days == 1 else f"in the last {days} days"
+        print(f"Nothing done {span}" + (f" with #{tag.lstrip('#')}." if tag else "."))
+    for label, group in log:
+        print(f"{label}:")
+        for i, task in group:
+            print(f"  {task['done_at'][11:]}  {task['name']}  [{i}]")
+
+
 def due_label(due, today=None):
     """"today", "tomorrow", the weekday for this week, or the date: a date alone made
     you work out what day 2026-11-26 is."""
@@ -685,6 +718,9 @@ def cli(argv, path=None):
     commands.add_parser("tags", help="the #tags used in the names, with how many tasks each")
     commands.add_parser("today", help="what's late and what's due today")
     commands.add_parser("week", help="what's due in the next 7 days, day by day")
+    log = commands.add_parser("log", help="what you finished lately, day by day")
+    log.add_argument("-n", "--days", type=int, default=7, help="how many days back, counting today (default: 7)")
+    log.add_argument("-t", "--tag", help="only the tasks with this #tag")
     upcoming = commands.add_parser("next", help="the one task to do now, and why")
     upcoming.add_argument("--tag", help="only among the tasks with this #tag")
 
@@ -729,6 +765,9 @@ def cli(argv, path=None):
             return 0
         if args.command == "week":
             show_week(tasks)
+            return 0
+        if args.command == "log":
+            show_log(tasks, args.days, tag=args.tag)
             return 0
         if args.command == "next":
             chosen = next_up(tasks, tag=args.tag)

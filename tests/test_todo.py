@@ -630,6 +630,39 @@ class TestCli(unittest.TestCase):
         self.run_cli("done", "1")
         self.assertEqual(self.run_cli("stats"), (0, "1/2 done, 1 pending (1 medium)\n1 done in the last 7 days\n"))
 
+    def test_log_groups_by_day_newest_first(self):
+        def done(name, at):
+            return {"name": name, "done": True, "priority": "medium", "due": None, "done_at": at}
+        tasks = [
+            done("Report #work", "2026-12-24 15:10"),
+            done("Bread", "2026-12-24 09:05"),
+            done("Old", "2026-12-17 10:00"),
+            done("Login #work", "2026-12-23 18:00"),
+            done("Gym", "2026-12-18 07:30"),
+            done("No date", None),
+            {"name": "Pending", "done": False, "priority": "low", "due": None, "done_at": None},
+        ]
+        today = todo.date(2026, 12, 24)
+        log = [(day, [(i, t["name"]) for i, t in group]) for day, group in todo.done_by_day(tasks, today=today)]
+        # the 17th is the eighth day counting today, so it's out
+        self.assertEqual(log, [("today", [(2, "Bread"), (1, "Report #work")]),
+                               ("yesterday", [(4, "Login #work")]),
+                               ("friday (2026-12-18)", [(5, "Gym")])])
+        self.assertEqual(todo.done_by_day(tasks, days=8, today=today)[-1][0], "2026-12-17")
+        self.assertEqual([day for day, _ in todo.done_by_day(tasks, today=today, tag="#Work")],
+                         ["today", "yesterday"])
+
+    def test_log_command(self):
+        self.assertEqual(self.run_cli("log"), (0, "Nothing done in the last 7 days.\n"))
+        self.run_cli("add", "Buy bread")
+        self.run_cli("add", "Study SQL")
+        self.run_cli("done", "2")
+        code, text = self.run_cli("log", "-n", "1")
+        self.assertEqual(code, 0)
+        self.assertRegex(text, r"^today:\n  \d\d:\d\d  Study SQL  \[2\]\n$")
+        self.assertEqual(self.run_cli("log", "-n", "1", "-t", "home"), (0, "Nothing done today with #home.\n"))
+        self.assertEqual(self.run_cli("log", "-n", "0")[0], 1)
+
     def test_find(self):
         self.run_cli("add", "Buy bread")
         self.run_cli("add", "Study SQL")
