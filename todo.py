@@ -187,6 +187,10 @@ def reopen(tasks, number):
         raise ValueError("Task isn't done yet.")
     task["done"] = False
     task["done_at"] = None
+    if task.pop("followed_by", None):
+        # The next task already carries the schedule. Reopen just this occurrence.
+        task["every"] = None
+        task.pop("day_of_month", None)
     return task
 
 

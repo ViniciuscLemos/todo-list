@@ -66,6 +66,8 @@ When something goes wrong (a task number that doesn't exist, for example) the co
 
 `import` reads what `list --md` writes, so it also works to move a list to another computer (only the names and what's done, not dates or priorities). When the file has checkboxes, only those lines count and the notes around them are ignored. What's already on the list is skipped, so importing the same file again only adds what's new. Use `-` as the file to read from a pipe.
 
+If you mark January's rent done and then reopen it, February's rent stays on the list. Finishing January again won't add a second February payment. To change the schedule, edit the upcoming task.
+
 Tasks with a due date show it next to the name (as today, tomorrow or the weekday when it's this week), and once the day passes they show up as late (also counted in `stats`). Done tasks never count as late.
 
 The dot is the priority (red is high, yellow medium, green low). When picking the priority you can type `medium`, `Medium` or just the initial (`h`, `m`, `l`).

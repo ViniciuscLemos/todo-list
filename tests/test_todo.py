@@ -406,6 +406,21 @@ class TestCli(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_cli("add", "x", "--every", "year")
 
+    def test_reopening_a_repeat_does_not_start_a_second_series(self):
+        self.run_cli("add", "Pay rent", "-d", "2027-01-31", "--every", "month")
+        self.run_cli("done", "1")
+        self.run_cli("edit", "2", "-n", "February rent")
+        february = todo.load_tasks(self.path)[1]
+
+        self.run_cli("reopen", "1")
+        self.assertEqual(self.run_cli("list", "--pending")[1].count("↻ every month"), 1)
+        self.assertEqual(self.run_cli("done", "1"), (0, "Done: Pay rent\n"))
+        tasks = todo.load_tasks(self.path)
+        self.assertEqual(tasks[1:], [february])
+
+        self.run_cli("done", "2")
+        self.assertEqual(todo.load_tasks(self.path)[2]["due"], "2027-03-31")
+
     def test_next_due(self):
         self.assertEqual(todo.next_due("2026-12-31", "day"), "2027-01-01")
         self.assertEqual(todo.next_due("2026-12-30", "week"), "2027-01-06")
