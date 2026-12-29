@@ -475,6 +475,56 @@ def tag_counts(tasks):
     return sorted(((tag, p, d) for tag, (p, d) in counts.items()), key=lambda c: (-c[1], c[0]))
 
 
+CHECKBOX = re.compile(r"(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)")
+
+
+def read_checklist(text):
+    """[(name, done)] from a markdown checklist. Without any checkbox, every line is a task:
+    bullets and numbers are dropped, headings and --- lines are skipped."""
+    lines = [line.strip() for line in text.splitlines()]
+    boxes = [found for found in map(CHECKBOX.fullmatch, lines) if found]
+    if boxes:
+        # the rest of the file is notes around the checklist
+        return [(box[2].strip(), box[1] != " ") for box in boxes if box[2].strip()]
+    items = []
+    for line in lines:
+        # "# Title" is a heading, "#work call Ana" is a task that starts with a tag
+        if re.match(r"#+(\s|$)", line) or re.fullmatch(r"[-*_\s]*", line):
+            continue
+        items.append((re.sub(r"^([-*+]|\d+[.)])\s+", "", line), False))
+    return items
+
+
+def import_checklist(tasks, text):
+    """Adds what's in the checklist and returns (added, how many were skipped).
+    One that is still pending isn't added again, so the same file can be imported twice.
+    One that is done on the list only comes back if it's unchecked in the file."""
+    added, skipped = [], 0
+    for name, done in read_checklist(text):
+        if any(t["name"].casefold() == name.casefold() and (done or not t["done"]) for t in tasks):
+            skipped += 1
+            continue
+        task = create_task(tasks, name)
+        # no done_at: the file doesn't say when, and today would inflate stats and log
+        task["done"] = done
+        added.append(task)
+    return added, skipped
+
+
+def read_text(path):
+    """The content of a file, or what was piped in when the path is "-"."""
+    if path == "-":
+        return sys.stdin.read()
+    try:
+        # utf-8-sig drops the BOM that Notepad can put at the start
+        with open(path, encoding="utf-8-sig") as f:
+            return f.read()
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} isn't a UTF-8 text file.") from None
+    except OSError as error:
+        raise ValueError(f"Couldn't read {path}: {error.strerror}.") from None
+
+
 def filtered(tasks, pending_only=False, done_only=False, priority=None, late_only=False, tag=None):
     """Returns (number, task) for the tasks that pass the filters, numbers starting at 1."""
     tag = tag.lstrip("#").lower() if tag else None
@@ -688,6 +738,9 @@ def cli(argv, path=None):
     add.add_argument("-d", "--due", type=due_arg, help="YYYY-MM-DD, today, tomorrow, a weekday, next week, +N days or +Nw weeks")
     add.add_argument("-e", "--every", type=every_arg, help="day, week or month: when it's done, the next one is added")
 
+    bring = commands.add_parser("import", help="add the tasks from a markdown checklist or a plain list")
+    bring.add_argument("file", help="text file with one task per line, or - to read what's piped in")
+
     finish = commands.add_parser("done", help="mark as done (numbers, or a piece of the name)")
     finish.add_argument("numbers", nargs="+")
 
@@ -802,6 +855,14 @@ def cli(argv, path=None):
             message = f"Added: {task['name']}"
             if twin:
                 message += f"\n(it was already on the list as {twin}, still pending)"
+        elif args.command == "import":
+            added, skipped = import_checklist(tasks, read_text(args.file))
+            if not added and not skipped:
+                raise ValueError("No tasks found in there.")
+            lines = [f"Added: {t['name']}" + (" (already done)" if t["done"] else "") for t in added]
+            if skipped:
+                lines.append(f"({skipped} skipped, already on the list)")
+            message = "\n".join(lines)
         elif args.command == "done":
             # if one number is wrong nothing gets saved, so it's all or nothing
             # numbers are read first: a repeating task adds its next one at the end of the list

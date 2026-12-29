@@ -46,6 +46,7 @@ python todo.py stats          # also how many you finished in the last 7 days, a
 python todo.py log            # what you finished in the last 7 days, day by day (-n 30 for a month, -t work for one tag)
 python todo.py list --json   # raw tasks, for scripts
 python todo.py list --md     # markdown checklist, to paste somewhere (--pending works here too)
+python todo.py import notes.md   # adds the tasks from a checklist, or from a plain list with one per line
 python todo.py move 3 1      # task 3 goes to the top
 python todo.py rm 2
 python todo.py clear          # removes the done ones
@@ -62,6 +63,8 @@ When something goes wrong (a task number that doesn't exist, for example) the co
 ![The task list in the terminal](docs/screenshot.png)
 
 `log` is for when someone asks what you did this week. The number in brackets is the one to use with `reopen`. It reads the tasks still on the list, so the ones taken out by `clear` don't show up.
+
+`import` reads what `list --md` writes, so it also works to move a list to another computer (only the names and what's done, not dates or priorities). When the file has checkboxes, only those lines count and the notes around them are ignored. What's already on the list is skipped, so importing the same file again only adds what's new. Use `-` as the file to read from a pipe.
 
 Tasks with a due date show it next to the name (as today, tomorrow or the weekday when it's this week), and once the day passes they show up as late (also counted in `stats`). Done tasks never count as late.
 

@@ -663,6 +663,55 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self.run_cli("log", "-n", "1", "-t", "home"), (0, "Nothing done today with #home.\n"))
         self.assertEqual(self.run_cli("log", "-n", "0")[0], 1)
 
+    def test_checklist_with_notes_around_it(self):
+        text = "# Trip\n\nThings to do:\n- [ ] Book hotel #trip\n  * [x] Passport\n1. [X] Visa\n- [ ]   \n- just a note\n"
+        self.assertEqual(todo.read_checklist(text),
+                         [("Book hotel #trip", False), ("Passport", True), ("Visa", True)])
+
+    def test_plain_list_takes_every_line(self):
+        text = "# Groceries\r\n\r\n- Milk\r\n* Eggs\r\n2) Rice\r\n---\r\nBread\r\n#home fix the sink\r\n3 lemons\r\n"
+        self.assertEqual([name for name, _ in todo.read_checklist(text)],
+                         ["Milk", "Eggs", "Rice", "Bread", "#home fix the sink", "3 lemons"])
+
+    def import_file(self, content):
+        path = self.path + ".md"
+        with open(path, "wb") as f:
+            f.write(content)
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        return self.run_cli("import", path)
+
+    def test_import_skips_what_is_already_there(self):
+        self.run_cli("add", "Buy bread")
+        self.run_cli("add", "Water the plants")
+        self.run_cli("done", "2")
+        # bread is still pending; the plants were done but the file has them to do again
+        content = "\ufeff- [ ] buy bread\n- [ ] Water the plants\n- [x] Pay rent\n".encode("utf-8")
+        self.assertEqual(self.import_file(content),
+                         (0, "Added: Water the plants\nAdded: Pay rent (already done)\n(1 skipped, already on the list)\n"))
+        tasks = todo.load_tasks(self.path)
+        self.assertEqual([t["done"] for t in tasks], [False, True, False, True])
+        self.assertIsNone(tasks[3]["done_at"])
+        self.assertEqual(self.import_file(content), (0, "(3 skipped, already on the list)\n"))
+        self.assertEqual(len(todo.load_tasks(self.path)), 4)
+
+    def test_import_reads_back_what_list_md_writes(self):
+        self.run_cli("add", "Café #home")
+        self.run_cli("add", "Study")
+        self.run_cli("done", "2")
+        _, exported = self.run_cli("list", "--md")
+        os.remove(self.path)
+        self.assertEqual(self.import_file(exported.encode("utf-8"))[0], 0)
+        self.assertEqual(self.run_cli("list", "--md"), (0, exported))
+
+    def test_import_errors(self):
+        for content, message in ((b"# Only a title\n", "No tasks found"), (b"\xff\xfeM\x00", "isn't a UTF-8")):
+            code, text = self.import_file(content)
+            self.assertEqual(code, 1)
+            self.assertIn(message, text)
+        code, text = self.run_cli("import", self.path + ".nothing")
+        self.assertEqual(code, 1)
+        self.assertIn("Couldn't read", text)
+
     def test_find(self):
         self.run_cli("add", "Buy bread")
         self.run_cli("add", "Study SQL")
