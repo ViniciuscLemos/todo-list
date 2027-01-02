@@ -206,6 +206,9 @@ def edit(tasks, number, name=None, priority=None, due=None, every=None):
         task["due"] = due or None
         if task["due"] and task.get("every"):
             task["day_of_month"] = int(task["due"][8:10])
+        elif not task["due"]:
+            # with no date there's nothing to repeat from
+            task["every"] = None
     if every is not None:
         if every:
             _repeat(task, every)
@@ -227,6 +230,23 @@ def postpone(tasks, number, days=1, today=None):
     if task.get("due"):
         start = max(today, datetime.strptime(task["due"], DUE_FORMAT).date())
     task["due"] = (start + timedelta(days=days)).strftime(DUE_FORMAT)
+    return task
+
+
+def skip(tasks, number, today=None):
+    """Jumps a repeating task to its next date without marking it done, for the week there's
+    no class or the month the bill doesn't come. A late one lands on the first date that
+    hasn't passed yet, otherwise a daily task forgotten for a week would need seven skips."""
+    task = get_task(tasks, number)
+    if task["done"]:
+        raise ValueError("Task is already done.")
+    if not task.get("every"):
+        raise ValueError(f"'{task['name']}' doesn't repeat, use later to push it or rm to drop it.")
+    today = (today or date.today()).strftime(DUE_FORMAT)
+    due = next_due(task["due"], task["every"], task.get("day_of_month"))
+    while due < today:
+        due = next_due(due, task["every"], task.get("day_of_month"))
+    task["due"] = due
     return task
 
 
@@ -764,6 +784,9 @@ def cli(argv, path=None):
     push.add_argument("numbers", nargs="+")
     push.add_argument("-b", "--by", type=int, default=1, metavar="DAYS", help="how many days (default: 1)")
 
+    jump = commands.add_parser("skip", help="move a repeating task to its next date without doing it")
+    jump.add_argument("numbers", nargs="+", help="the task numbers shown by list, or a piece of the name")
+
     search = commands.add_parser("find", help="search tasks by name")
     search.add_argument("text", nargs="+")
 
@@ -875,6 +898,11 @@ def cli(argv, path=None):
         elif args.command == "later":
             pushed = [postpone(tasks, pick(tasks, n), args.by) for n in args.numbers]
             message = "\n".join(f"Now due {due_label(t['due'])}: {t['name']}" for t in pushed)
+        elif args.command == "skip":
+            # a set, so "skip gym gym" doesn't jump two weeks
+            numbers = sorted({pick(tasks, n) for n in args.numbers})
+            skipped = [skip(tasks, n) for n in numbers]
+            message = "\n".join(f"Skipped, next one due {due_label(t['due'])}: {t['name']}" for t in skipped)
         elif args.command == "move":
             message = f"Moved to {args.to}: {move(tasks, args.number, args.to)['name']}"
         elif args.command == "edit":

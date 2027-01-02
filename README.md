@@ -26,6 +26,7 @@ python todo.py add Pay the rent -d 2026-11-05   # or -d today, tomorrow, friday,
 python todo.py edit 2 -d none                   # removes the due date
 python todo.py add Pay rent -d 2026-12-05 --every month   # when it's done, next month's is added (day and week too)
 python todo.py later 2                          # one more day; -b 3 for three (a late one counts from today)
+python todo.py skip rent                        # not this time: a repeating task goes to its next date without counting as done
 python todo.py list --pending
 python todo.py list --done
 python todo.py list -p high   # only one priority
@@ -63,6 +64,8 @@ When something goes wrong (a task number that doesn't exist, for example) the co
 ![The task list in the terminal](docs/screenshot.png)
 
 `log` is for when someone asks what you did this week. The number in brackets is the one to use with `reopen`. It reads the tasks still on the list, so the ones taken out by `clear` don't show up.
+
+`skip` only works on tasks added with `--every`. A late one goes to the first date that hasn't passed, so a daily task forgotten for a week needs one `skip`, not seven. Taking the due date off a repeating task (`edit 2 -d none`) also stops it from repeating, since there's no date to count from.
 
 `import` reads what `list --md` writes, so it also works to move a list to another computer (only the names and what's done, not dates or priorities). When the file has checkboxes, only those lines count and the notes around them are ignored. What's already on the list is skipped, so importing the same file again only adds what's new. Use `-` as the file to read from a pipe.
 

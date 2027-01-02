@@ -668,6 +668,37 @@ class TestCli(unittest.TestCase):
         self.assertEqual(todo.read_checklist(text),
                          [("Book hotel #trip", False), ("Passport", True), ("Visa", True)])
 
+    def test_skip_goes_to_the_next_date_without_doing_it(self):
+        tasks, today = [], todo.date(2027, 1, 2)
+        rent = todo.create_task(tasks, "Rent", due="2027-01-31", every="month")
+        gym = todo.create_task(tasks, "Gym", due="2026-12-28", every="week")
+        water = todo.create_task(tasks, "Water plants", due="2026-12-20", every="day")
+        for n in (1, 2, 3):
+            todo.skip(tasks, n, today)
+        # the late ones land on the first date still ahead, today included
+        self.assertEqual([rent["due"], gym["due"], water["due"]], ["2027-02-28", "2027-01-04", "2027-01-02"])
+        self.assertFalse(rent["done"] or rent["done_at"])
+        # the 31st comes back after the short month
+        self.assertEqual(todo.skip(tasks, 1, today)["due"], "2027-03-31")
+        self.assertEqual(len(tasks), 3)
+
+    def test_skip_command(self):
+        tomorrow = todo.date.today() + todo.timedelta(days=1)
+        self.run_cli("add", "Gym", "-d", tomorrow.strftime(todo.DUE_FORMAT), "--every", "week")
+        self.run_cli("add", "Call mom")
+        after = (tomorrow + todo.timedelta(weeks=1)).strftime(todo.DUE_FORMAT)
+        # the same task named twice is skipped once
+        self.assertEqual(self.run_cli("skip", "gym", "1"), (0, f"Skipped, next one due {after}: Gym\n"))
+        code, text = self.run_cli("skip", "gym", "mom")
+        self.assertEqual(code, 1)
+        self.assertIn("'Call mom' doesn't repeat", text)
+        # one of them was wrong, so the other stays where it was
+        self.assertEqual(todo.load_tasks(self.path)[0]["due"], after)
+        # no date, nothing to repeat from
+        self.run_cli("edit", "1", "-d", "none")
+        self.assertIsNone(todo.load_tasks(self.path)[0]["every"])
+        self.assertEqual(self.run_cli("skip", "1")[0], 1)
+
     def test_plain_list_takes_every_line(self):
         text = "# Groceries\r\n\r\n- Milk\r\n* Eggs\r\n2) Rice\r\n---\r\nBread\r\n#home fix the sink\r\n3 lemons\r\n"
         self.assertEqual([name for name, _ in todo.read_checklist(text)],
